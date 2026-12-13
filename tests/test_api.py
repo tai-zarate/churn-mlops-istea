@@ -1,4 +1,5 @@
 import pytest
+from src.inference import predictor
 
 
 def test_health(api):
@@ -40,3 +41,14 @@ def test_campo_faltante(api, cliente):
 def test_swagger(api):
     assert api.get("/docs").status_code == 200
     assert "/predict" in api.get("/openapi.json").json()["paths"]
+
+def test_health_sin_modelo(api, monkeypatch, tmp_path):
+    # El servicio responde pero no puede predecir: debe reportarlo con 503,
+    # no con 200, o el healthcheck de Docker lo da por sano.
+    monkeypatch.setattr(predictor, "MODEL_PATH", tmp_path / "no-existe.joblib")
+    monkeypatch.setattr(predictor, "_modelo", None)
+
+    respuesta = api.get("/health")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["model_loaded"] is False
