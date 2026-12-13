@@ -307,7 +307,7 @@ públicos, así que antes hay que configurar el acceso (queda en
 ```bash
 dvc remote modify dagshub --local auth basic
 dvc remote modify dagshub --local user tai-zarate
-dvc remote modify dagshub --local password ddd828aa291ab93af98186a495ec7ea9386a6975
+dvc remote modify dagshub --local password 3eff049d72cc39a60321c008a22e935309efda10
 
 dvc pull
 ```
