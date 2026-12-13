@@ -85,7 +85,7 @@ también la razón por la que la accuracy baja mientras el modelo se vuelve más
 
 - **Modelo:** `LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)`
 - **Registrado como:** `churn-classifier`, versión 1 en MLflow Model Registry
-- **Run de origen:** `7279edd0517147c8a200015cde3ed0e8`
+- **Run de origen:** `7a013adefd5d4498a6b2b9803aeb3359`
 - **Criterio de selección:** mayor recall en validación cruzada, con F1 como
   desempate. Coherente con la métrica de decisión declarada arriba.
 
@@ -127,8 +127,8 @@ sobre test, los artefactos de resultados y el registro en Model Registry.
 | Elemento | Valor |
 |---|---|
 | Experimento | `churn-prediction` |
-| Modelo registrado | `churn-classifier` v1 |
-| Run de origen | `7279edd0517147c8a200015cde3ed0e8` |
+| Modelo registrado | `churn-classifier` v2 |
+| Run de origen | `7a013adefd5d4498a6b2b9803aeb3359` |
 
 La API expone esa versión en `model_version`, de modo que puede determinarse qué
 Run, qué código y qué datos originaron cualquier predicción.
