@@ -427,3 +427,53 @@ Resultado actual: drift detectado en 11 de 19 columnas. La cartera se corrió ha
 clientes nuevos con fibra y contrato mensual. El esquema no cambió, así que el modelo
 sigue operando; lo que queda comprometido es la calibración de las bandas de riesgo.
 Sin etiquetas en el lote de producción no se puede medir degradación de performance.
+
+## Deployment sobre Linux
+
+El host no construye la imagen: la baja ya construida desde GHCR. Requiere Docker
+Engine y Docker Compose.
+
+```
+git clone https://github.com/tai-zarate/churn-mlops-istea.git
+cd churn-mlops-istea
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+La imagen es pública, así que no hace falta autenticarse. Si se la volviera privada:
+`docker login ghcr.io -u <usuario>` con un token con permiso `read:packages`.
+
+Verificación:
+
+```
+curl http://localhost:8000/health
+```
+
+```
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"gender":"Male","SeniorCitizen":0,"Partner":"No","Dependents":"No","tenure":32,
+       "PhoneService":"Yes","MultipleLines":"No","InternetService":"Fiber optic",
+       "OnlineSecurity":"No","OnlineBackup":"Yes","DeviceProtection":"No",
+       "TechSupport":"No","StreamingTV":"Yes","StreamingMovies":"Yes",
+       "Contract":"Month-to-month","PaperlessBilling":"Yes",
+       "PaymentMethod":"Mailed check","MonthlyCharges":101.35,"TotalCharges":2865.88}'
+```
+
+Operación:
+
+| Tarea | Comando |
+|---|---|
+| Estado | `docker compose -f compose.prod.yaml ps` |
+| Logs | `docker compose -f compose.prod.yaml logs -f` |
+| Detener | `docker compose -f compose.prod.yaml down` |
+| Actualizar a otra versión | `IMAGE_TAG=v1.1.0 docker compose -f compose.prod.yaml up -d --pull always` |
+
+La actualización no toca el código del host: cambia el tag de la imagen y vuelve a
+levantar. Volver atrás es el mismo comando con el tag anterior.
+
+### Ciclo completo
+
+```
+git push → GitHub Actions → pytest → docker build → GHCR → docker pull → Linux → docker compose up -d
+```

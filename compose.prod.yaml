@@ -1,0 +1,21 @@
+# Deployment sobre un host Linux: no construye nada, baja la imagen publicada.
+services:
+  api:
+    image: ghcr.io/tai-zarate/churn-api:${IMAGE_TAG:-v1.0.0}
+    container_name: churn-api
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_PATH: /app/models/churn_model.joblib
+      MODEL_VERSION: ${MODEL_VERSION:-2}
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

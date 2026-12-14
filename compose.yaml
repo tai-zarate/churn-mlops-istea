@@ -7,7 +7,7 @@ services:
       - "8000:8000"
     environment:
       MODEL_PATH: /app/models/churn_model.joblib
-      MODEL_VERSION: ${MODEL_VERSION:-1}
+      MODEL_VERSION: ${MODEL_VERSION:-2}
     restart: unless-stopped
     healthcheck:
       test:
