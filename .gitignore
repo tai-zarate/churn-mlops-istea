@@ -223,6 +223,7 @@ data/raw/*.csv
 data/processed/*
 !data/processed/.gitkeep
 models/*
+!models/churn_model.joblib
 !models/.gitkeep
 !**/.gitkeep
 mlruns/
