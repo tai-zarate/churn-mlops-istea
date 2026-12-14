@@ -363,3 +363,67 @@ docker compose up -d --build
 - El modelo entra a la imagen como artefacto copiado. Una versión posterior
   podría descargarlo del Model Registry en tiempo de build.
 - No hay aún pipeline de CI/CD ni publicación de la imagen en un registro.
+
+## Observabilidad y operación
+
+### Logs
+
+El servicio escribe logs estructurados en JSON a la salida estándar, que es de donde
+los toma Docker. Cada línea es un objeto con `ts`, `level` y `evento`, más el contexto
+propio de ese evento.
+
+| Evento | Cuándo ocurre | Campos propios |
+|---|---|---|
+| `servicio iniciado` | Arranque del proceso | `model_version` |
+| `request` | Toda request atendida | `request_id`, `method`, `path`, `status`, `duration_ms`, `model_version` |
+| `inferencia` | Predicción resuelta | `request_id`, `prediction`, `probability`, `risk_level`, `model_version` |
+| `modelo no disponible` | `/predict` sin artefacto cargado | `request_id`, `detalle` |
+
+El `request_id` lo genera un middleware, no el endpoint. Esa decisión es deliberada:
+así también quedan registradas las requests que la validación rechaza antes de llegar
+al modelo. Si el cliente envía el header `X-Request-ID`, se respeta su valor. En los
+dos casos el identificador vuelve en el header de la respuesta y en el cuerpo de
+`/predict`, de modo que se puede tomar el identificador que vio el usuario y encontrar
+la línea exacta en los logs.
+
+### Cómo detectaríamos un problema
+
+**Servicio caído.** `/health` deja de responder y el healthcheck del contenedor lo marca
+`unhealthy`, visible con `docker compose ps`. Un caso distinto es el proceso vivo sin
+modelo cargado: ahí `/health` responde 503 con `model_loaded: false`. Son dos estados
+diferentes y hay que poder distinguirlos.
+
+**Errores HTTP.** Toda respuesta con status 400 o mayor se registra con nivel `WARNING`,
+así que se filtran por nivel. Un aumento de 422 indica que quien consume el servicios
+cambió el formato de los datos; un 503 apunta al artefacto del modelo.
+
+**Latencia.** Cada línea `request` trae `duration_ms`. Comparando ese campo contra lo
+habitual se detecta una degradación. Hoy la primera predicción ronda los 200 ms porque
+incluye cargar el modelo en memoria, y las siguientes bajan a unos pocos milisegundos.
+
+### Runbook
+
+| Tarea | Comando |
+|---|---|
+| Levantar | `docker compose up -d` |
+| Ver estado | `docker compose ps` |
+| Ver logs | `docker compose logs -f` |
+| Detener | `docker compose down` |
+| Actualizar a una versión nueva | `docker compose pull && docker compose up -d` |
+
+## Monitoreo de modelo
+
+El lote de producción se compara contra el histórico de entrenamiento con Evidently:
+
+```
+pip install -r requirements-monitoring.txt
+python -m src.monitoring.drift
+```
+
+Genera `monitoring/data_drift.html` con el reporte completo. El análisis, la
+interpretación y la acción propuesta están en [`monitoring/README.md`](monitoring/README.md).
+
+Resultado actual: drift detectado en 11 de 19 columnas. La cartera se corrió hacia
+clientes nuevos con fibra y contrato mensual. El esquema no cambió, así que el modelo
+sigue operando; lo que queda comprometido es la calibración de las bandas de riesgo.
+Sin etiquetas en el lote de producción no se puede medir degradación de performance.
