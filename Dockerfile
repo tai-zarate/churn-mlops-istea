@@ -16,7 +16,7 @@ COPY app/ ./app/
 COPY models/churn_model.joblib ./models/churn_model.joblib
 
 ENV MODEL_PATH=/app/models/churn_model.joblib
-ENV MODEL_VERSION=1
+ENV MODEL_VERSION=2
 ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8000

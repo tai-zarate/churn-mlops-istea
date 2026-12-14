@@ -84,7 +84,7 @@ también la razón por la que la accuracy baja mientras el modelo se vuelve más
 ## Modelo candidato
 
 - **Modelo:** `LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)`
-- **Registrado como:** `churn-classifier`, versión 1 en MLflow Model Registry
+- **Registrado como:** `churn-classifier`, versión 2 en MLflow Model Registry
 - **Run de origen:** `7a013adefd5d4498a6b2b9803aeb3359`
 - **Criterio de selección:** mayor recall en validación cruzada, con F1 como
   desempate. Coherente con la métrica de decisión declarada arriba.
@@ -307,7 +307,7 @@ públicos, así que antes hay que configurar el acceso (queda en
 ```bash
 dvc remote modify dagshub --local auth basic
 dvc remote modify dagshub --local user tai-zarate
-dvc remote modify dagshub --local password 3eff049d72cc39a60321c008a22e935309efda10
+dvc remote modify dagshub --local password TU_TOKEN_DE_DAGSHUB
 
 dvc pull
 ```
