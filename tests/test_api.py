@@ -52,3 +52,10 @@ def test_health_sin_modelo(api, monkeypatch, tmp_path):
 
     assert respuesta.status_code == 503
     assert respuesta.json()["model_loaded"] is False
+
+def test_request_id_viaja_en_el_header(api, cliente):
+    # El mismo identificador que devuelve la respuesta tiene que estar en el
+    # header, que es por donde lo ve quien consume el servicio.
+    respuesta = api.post("/predict", json=cliente)
+
+    assert respuesta.headers["x-request-id"] == respuesta.json()["request_id"]

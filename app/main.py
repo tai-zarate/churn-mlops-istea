@@ -1,15 +1,70 @@
+import logging
+import time
 import uuid
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Response, status
+from fastapi import FastAPI, HTTPException, Request, Response, status
 
+from app.logging_setup import configurar_logging
 from app.schemas import ClienteRequest, HealthResponse, PrediccionResponse
 from src.inference.predictor import MODEL_VERSION, cargar_modelo, predecir
+
+logger = configurar_logging()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("servicio iniciado", extra={"contexto": {"model_version": MODEL_VERSION}})
+    yield
+    logger.info("servicio detenido", extra={"contexto": {}})
+
 
 app = FastAPI(
     title="Customer Churn API",
     description="Servicio de inferencia para predicción de abandono de clientes.",
     version="1.0.0",
+    lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def registrar_cada_request(request: Request, call_next):
+    # El identificador lo genera el middleware, no el endpoint: así también
+    # quedan registradas las requests que la validación rechaza antes de llegar
+    # al modelo.
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    request.state.request_id = request_id
+    inicio = time.perf_counter()
+
+    try:
+        respuesta = await call_next(request)
+    except Exception:
+        logger.exception(
+            "request con error no controlado",
+            extra={"contexto": {
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "duration_ms": round((time.perf_counter() - inicio) * 1000, 2),
+            }},
+        )
+        raise
+
+    duracion_ms = round((time.perf_counter() - inicio) * 1000, 2)
+    respuesta.headers["X-Request-ID"] = request_id
+    logger.log(
+        logging.WARNING if respuesta.status_code >= 400 else logging.INFO,
+        "request",
+        extra={"contexto": {
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status": respuesta.status_code,
+            "duration_ms": duracion_ms,
+            "model_version": MODEL_VERSION,
+        }},
+    )
+    return respuesta
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -32,10 +87,26 @@ def health(response: Response):
 
 
 @app.post("/predict", response_model=PrediccionResponse)
-def predict(cliente: ClienteRequest):
+def predict(cliente: ClienteRequest, request: Request):
+    request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+
     try:
         resultado = predecir(cliente.model_dump())
     except FileNotFoundError as error:
+        logger.error(
+            "modelo no disponible",
+            extra={"contexto": {"request_id": request_id, "detalle": str(error)}},
+        )
         raise HTTPException(status_code=503, detail=str(error))
 
-    return PrediccionResponse(**resultado, request_id=str(uuid.uuid4()))
+    logger.info(
+        "inferencia",
+        extra={"contexto": {
+            "request_id": request_id,
+            "prediction": resultado["prediction"],
+            "probability": resultado["probability"],
+            "risk_level": resultado["risk_level"],
+            "model_version": resultado["model_version"],
+        }},
+    )
+    return PrediccionResponse(**resultado, request_id=request_id)
