@@ -358,11 +358,18 @@ docker compose up -d --build
 - La precision del modelo (0,48) es baja. Es consecuencia deliberada de
   priorizar recall, no un defecto a corregir sin revisar antes el criterio de
   negocio.
-- El threshold de clasificación está fijo en 0,50. Ajustarlo es el mecanismo más
-  directo para mover el punto de operación y queda pendiente de análisis.
-- El modelo entra a la imagen como artefacto copiado. Una versión posterior
-  podría descargarlo del Model Registry en tiempo de build.
-- No hay aún pipeline de CI/CD ni publicación de la imagen en un registro.
+- Las bandas de riesgo se calibraron sobre el conjunto de test. El análisis de
+  drift muestra que la cartera se corrió, así que esos cortes deberían revisarse
+  antes de usar el servicio en producción.
+- El artefacto del modelo está versionado en Git para que el build del pipeline
+  pueda copiarlo. En un entorno real se descargaría del Model Registry durante
+  el build, y el repositorio no guardaría binarios.
+- El deployment se demostró sobre una instancia Linux efímera en la nube, no
+  sobre un servidor permanente con acceso por SSH y ciclo de vida propio.
+- No se puede medir degradación de performance del modelo: el lote de producción
+  no trae la variable objetivo.
+- Los logs quedan en la salida estándar del contenedor. No hay agregación
+  centralizada ni alertas automáticas.
 
 ## Observabilidad y operación
 
@@ -427,6 +434,38 @@ Resultado actual: drift detectado en 11 de 19 columnas. La cartera se corrió ha
 clientes nuevos con fibra y contrato mensual. El esquema no cambió, así que el modelo
 sigue operando; lo que queda comprometido es la calibración de las bandas de riesgo.
 Sin etiquetas en el lote de producción no se puede medir degradación de performance.
+
+## Integración continua y publicación de la imagen
+
+Cada push, y cada pull request contra `main`, dispara el workflow definido en
+`.github/workflows/ci.yml`. Tiene dos trabajos encadenados.
+
+| Trabajo | Qué hace | Cuándo corre |
+|---|---|---|
+| `Tests` | Instala desde `requirements.txt` y ejecuta `pytest` | En cada push y cada pull request |
+| `Publicar imagen en GHCR` | `docker build` y publicación de la imagen | Solo en `main` y en tags `v*`, y solo si `Tests` pasó |
+
+El segundo trabajo declara `needs: tests`. Si un test falla, la publicación no se
+ejecuta: una imagen con tests rotos no llega nunca al registro. Eso es lo que
+convierte a los tests en un gate y no en una verificación informativa.
+
+La instalación en el pipeline se hace desde el mismo `requirements.txt` que
+documenta este README, así que cada push verifica además que el procedimiento de
+instalación funcione sobre una máquina limpia.
+
+### Etiquetas de la imagen
+
+La imagen se publica en `ghcr.io/tai-zarate/churn-api` con tres etiquetas:
+
+| Etiqueta | Para qué sirve |
+|---|---|
+| `v1.0.0` | Corresponde a la release publicada en el repositorio |
+| `sha-<commit>` | Identifica de qué commit exacto salió una imagen que ya está corriendo |
+| `latest` | Conveniencia; el deployment no depende de ella |
+
+Depender únicamente de `latest` impediría saber qué código está en ejecución y
+volver a una versión concreta. Por eso el `compose.prod.yaml` apunta a un tag de
+versión explícito.
 
 ## Deployment sobre Linux
 
